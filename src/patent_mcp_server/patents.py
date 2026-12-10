@@ -56,7 +56,7 @@ from patent_mcp_server.util.validation import (
     validate_status_code,
 )
 from patent_mcp_server.util.response import (
-    ResponseEnvelope, check_and_truncate, claims_only_document
+    ResponseEnvelope, check_and_truncate, claims_only_document, page_rows
 )
 from patent_mcp_server.resources import (
     get_cpc_section_info, get_cpc_subsection_info,
@@ -1266,7 +1266,36 @@ async def odp_get_adjustment(app_num: str) -> Dict[str, Any]:
         return ApiError.validation_error(str(e), "app_num")
 
     url = f"{config.API_BASE_URL}/api/v1/patent/applications/{app_num}/adjustment"
-    return await api_client.make_request(url)
+    result = await api_client.make_request(url)
+    return _note_missing_pta(result)
+
+
+PTA_MISSING_NOTE = (
+    "USPTO returned no patent term adjustment record for this application. "
+    "An empty record is not a finding of zero days. For a granted patent, "
+    "the adjustment printed on the patent is the termOfExtension field "
+    "(in days) of ppubs_get_patent_by_number."
+)
+
+
+def _note_missing_pta(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Add a note when USPTO's adjustment reply holds no adjustment data.
+
+    For some applications (patent 10,000,000 is one) USPTO answers with only
+    the application number, and that empty record is easy to misread as
+    "no adjustment". Errors and replies with data pass through unchanged.
+    """
+    if is_error(result):
+        return result
+    bag = result.get("patentFileWrapperDataBag") or []
+    if any(
+        isinstance(record, dict) and record.get("patentTermAdjustmentData")
+        for record in bag
+    ):
+        return result
+    reply = dict(result)
+    reply["note"] = PTA_MISSING_NOTE
+    return reply
 
 
 @mcp.tool(meta=TOOL_META)
@@ -2475,23 +2504,38 @@ async def ptab_search_trial_documents(
 
 
 @mcp.tool(meta=TOOL_META)
-async def ptab_get_proceeding_documents(proceeding_number: str) -> Dict[str, Any]:
-    """Get all documents filed in one PTAB proceeding.
+async def ptab_get_proceeding_documents(
+    proceeding_number: str,
+    offset: int = 0,
+    limit: int = 25,
+) -> Dict[str, Any]:
+    """Get the documents filed in one PTAB proceeding, one page at a time.
+
+    USPTO returns every document of the proceeding at once (a long trial
+    has 100 or more); this tool hands them back a page at a time. When
+    has_more is true, call again with offset set to offset + count.
 
     Args:
         proceeding_number: Proceeding number (e.g., "IPR2023-00037")
+        offset: Starting position (default: 0)
+        limit: Max documents to return (default: 25, max: 100)
     """
     if not proceeding_number or not proceeding_number.strip():
         return ApiError.validation_error(
             "proceeding_number is required", "proceeding_number"
         )
+    try:
+        validate_pagination(offset, limit, max_limit=MAX_PAGE_LIMIT)
+    except ValueError as e:
+        return ApiError.validation_error(str(e))
 
     result = await ptab_client.get_proceeding_documents(proceeding_number.strip())
 
     if is_error(result):
         return result
 
-    return check_and_truncate(ResponseEnvelope.from_ptab(result))
+    envelope = ResponseEnvelope.from_ptab(result)
+    return check_and_truncate(page_rows(envelope, offset, limit))
 
 
 @mcp.tool(meta=TOOL_META)

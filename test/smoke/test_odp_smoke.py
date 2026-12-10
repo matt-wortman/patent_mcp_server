@@ -123,13 +123,34 @@ async def test_odp_get_assignment_no_error():
     assert result.get("count", 0) >= 1, f"Expected assignment records, got: {result}"
 
 
-async def test_odp_get_adjustment_no_error():
-    """odp_get_adjustment returns PTA data without an error flag."""
+PTA_APP_NUM = "17364288"  # US 12,173,262: 453 days of adjustment (checked 2026-12-10)
+
+
+async def test_odp_get_adjustment_returns_adjustment_data():
+    """odp_get_adjustment returns real PTA figures for an application that has them.
+
+    The earlier test used APP_NUM, for which USPTO returns only the
+    application number, and passed on that empty record.
+    """
+    result = await odp_get_adjustment(app_num=PTA_APP_NUM)
+
+    assert not result.get("error"), f"Expected no error, got: {result}"
+    pta = result["patentFileWrapperDataBag"][0].get("patentTermAdjustmentData")
+    assert pta, f"Expected patentTermAdjustmentData, got: {result}"
+    assert pta.get("adjustmentTotalQuantity", 0) > 0
+    assert "note" not in result
+
+
+async def test_odp_get_adjustment_notes_an_empty_record():
+    """An application with no PTA record on file gets the explanatory note.
+
+    USPTO has no adjustment record for 14643719 (US 10,000,000), although
+    the printed patent shows 430 days.
+    """
     result = await odp_get_adjustment(app_num=APP_NUM)
 
-    assert isinstance(result, dict), "Expected a dict response"
     assert not result.get("error"), f"Expected no error, got: {result}"
-    assert result.get("count", 0) >= 1, f"Expected adjustment records, got: {result}"
+    assert "termOfExtension" in result.get("note", ""), f"Expected the note, got: {result}"
 
 
 async def test_odp_get_attorney_no_error():
