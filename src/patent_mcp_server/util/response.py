@@ -608,6 +608,27 @@ def truncate_response(
     return _save_oversized_to_disk(response, source, limit_kind)
 
 
+def page_rows(envelope: Dict[str, Any], offset: int, limit: int) -> Dict[str, Any]:
+    """Cut one page out of an envelope that holds a whole unpaged list.
+
+    Some USPTO endpoints (PTAB's documents of one proceeding) return every
+    row at once. The reply keeps rows ``offset`` to ``offset + limit``, and
+    its total, offset, limit and has_more describe that page of the full
+    list, so the caller can ask for the next page. A non-list ``results``
+    passes through unchanged.
+    """
+    rows = envelope.get("results")
+    if not isinstance(rows, list):
+        return envelope
+    return ResponseEnvelope.success(
+        results=rows[offset:offset + limit],
+        source=envelope.get("source", "unknown"),
+        total=len(rows),
+        offset=offset,
+        limit=limit,
+    )
+
+
 def check_and_truncate(
     response: Dict[str, Any],
     max_tokens: Optional[int] = None,
