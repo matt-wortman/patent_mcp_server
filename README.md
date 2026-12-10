@@ -296,9 +296,10 @@ uv sync --dev
 ## Version History
 
 ### v0.15.1 (Current)
-- `ptab_get_proceeding_documents` now takes `offset` and `limit` (default 25, max 100). USPTO returns every document of a proceeding at once, and the tool used to send them all, so a long trial was cut to the first 20 with `has_more` false and the rest could not be reached (IPR2023-00037 has 88). The tool now returns one page of the full list, with a true `total` and `has_more`
+- `ptab_get_proceeding_documents` now takes `offset` and `limit` (default 20, max 100). USPTO returns every document of a proceeding at once, and the tool used to send them all, so a long trial was cut to the first 20 with `has_more` false and the rest could not be reached (IPR2023-00037 has 88). The tool now returns one page of the full list, with a true `total` and `has_more`
 - `odp_get_adjustment` adds a `note` when USPTO's reply holds no patent term adjustment data. For some applications (14643719, US 10,000,000) USPTO returns only the application number, which read as "no adjustment" although the printed patent shows 430 days. The note points to `termOfExtension` from `ppubs_get_patent_by_number`
 - The adjustment smoke test passed on that empty record. It now checks real figures on 17364288 (453 days) and checks the note on 14643719. A new PTAB smoke test reads past the first page of IPR2023-00037
+- The default page is 20, the most rows a reply keeps inline. The first 0.15.1 commit used 25, and the inline limit cut that page to 20 with the other 5 only in a file on disk (caught by the new smoke test on the user's machine)
 
 ### v0.15.0
 - New ODP Office Actions tools for USPTO's October 2026 Office Actions API: `odp_search_office_actions`, `odp_get_office_action`, `odp_get_office_action_text`. They cover about 20 million office actions mailed from 2007 to the present, updated continuously, and search by application or patent number, document type, rejection type (101/102/103/112/double patenting), art unit, mail date, or words in the letter. The older `dsapi_search_office_actions` dataset stops in early 2020. Search and single-record results cut the letter text to 500 characters, so `odp_get_office_action_text` fetches the full letter
