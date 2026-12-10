@@ -66,3 +66,20 @@ def test_source_is_kept():
 def test_non_list_results_pass_through():
     envelope = ResponseEnvelope.success(results={"one": 1}, source="ptab")
     assert page_rows(envelope, 0, 25) is envelope
+
+
+def test_proceeding_documents_default_page_fits_inline():
+    """The tool's default page must not exceed the rows a reply keeps inline.
+
+    With a default of 25, truncate_response cut the page to 20 and the other
+    5 rows were only in a file on disk, though has_more pointed past them.
+    """
+    import inspect
+
+    from patent_mcp_server.patents import ptab_get_proceeding_documents
+    from patent_mcp_server.util.response import truncate_response
+
+    fn = getattr(ptab_get_proceeding_documents, "fn", ptab_get_proceeding_documents)
+    default_limit = inspect.signature(fn).parameters["limit"].default
+    inline_rows = inspect.signature(truncate_response).parameters["max_results"].default
+    assert default_limit <= inline_rows

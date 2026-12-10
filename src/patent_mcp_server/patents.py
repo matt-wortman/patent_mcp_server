@@ -2503,22 +2503,30 @@ async def ptab_search_trial_documents(
     return _search_reply(result, "ptab", offset, limit, result.get("query_sent", {}))
 
 
+# Default page for ptab_get_proceeding_documents: the most rows a reply
+# keeps inline (truncate_response's max_results), so a default page is
+# never cut, with its tail left only in a file on disk.
+PROCEEDING_DOCUMENTS_PAGE = 20
+
+
 @mcp.tool(meta=TOOL_META)
 async def ptab_get_proceeding_documents(
     proceeding_number: str,
     offset: int = 0,
-    limit: int = 25,
+    limit: int = PROCEEDING_DOCUMENTS_PAGE,
 ) -> Dict[str, Any]:
     """Get the documents filed in one PTAB proceeding, one page at a time.
 
     USPTO returns every document of the proceeding at once (a long trial
     has 100 or more); this tool hands them back a page at a time. When
-    has_more is true, call again with offset set to offset + count.
+    has_more is true, call again with offset set to offset + limit.
 
     Args:
         proceeding_number: Proceeding number (e.g., "IPR2023-00037")
         offset: Starting position (default: 0)
-        limit: Max documents to return (default: 25, max: 100)
+        limit: Max documents to return (default: 20, max: 100). A reply
+            shows at most 20 rows inline, so a larger page keeps the rest
+            only in the file named by _oversized_file.
     """
     if not proceeding_number or not proceeding_number.strip():
         return ApiError.validation_error(

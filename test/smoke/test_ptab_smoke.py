@@ -114,15 +114,16 @@ async def test_ptab_get_proceeding_documents_pages_past_the_first_page():
     88 and the reply was cut to the first 20 with has_more false, so the
     rest could not be reached.
     """
-    first = await ptab_get_proceeding_documents(DOCUMENTED_PROCEEDING, limit=25)
+    first = await ptab_get_proceeding_documents(DOCUMENTED_PROCEEDING)
     assert first.get("success") is True, f"Expected success, got: {first}"
-    assert first["total"] > 25, "Fixture should have more than one page"
-    assert first["count"] == 25
+    assert first["total"] > 20, "Fixture should have more than one page"
+    assert first["count"] == 20
     assert first["has_more"] is True
+    assert not first.get("_truncated"), "A default page must fit inline whole"
 
     last_offset = first["total"] - 1
     last = await ptab_get_proceeding_documents(
-        DOCUMENTED_PROCEEDING, offset=last_offset, limit=25
+        DOCUMENTED_PROCEEDING, offset=last_offset
     )
     assert last["count"] == 1
     assert last["has_more"] is False
